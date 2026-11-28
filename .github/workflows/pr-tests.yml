@@ -1,0 +1,44 @@
+name: PR tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Inline JavaScript syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24"
+      - name: Validate inline JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('index.html', 'utf8');
+          let checked = 0;
+          for (const [, attrs, code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+            if (/\bsrc\s*=|\btype\s*=\s*["'](?:x-shader|application\/ld\+json)/i.test(attrs)) continue;
+            new vm.Script(code, { filename: 'index.html' });
+            checked++;
+          }
+          if (!checked) throw new Error('No inline JavaScript found');
+          console.log(`${checked} inline scripts parsed`);
+          NODE
+
+# Coverage gap: Inline JavaScript syntax only; no browser/physics suite.
